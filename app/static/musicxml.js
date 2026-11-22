@@ -1,6 +1,6 @@
 /* Nota dizisinden MusicXML (gitar tabi) uretir.
 
-   Guitar Pro 7/8, TuxGuitar ve MuseScore MusicXML aciyor; tel/perde
+   MuseScore ve Guitar Pro 8 MusicXML aciyor (TuxGuitar yalniz yaziyor); tel/perde
    bilgisi <technical><string>/<fret> ile tasiniyor. .gp5'i dogrudan
    yazan kutuphane (PyGuitarPro) LGPL oldugu icin kullanilmadi, ayrica
    MusicXML'i daha cok program okuyor.

@@ -523,7 +523,7 @@ async function loadBeats() {
   T.beatsRaw = d.beats;
   T.downRaw = d.downbeat;
   rebuildGrid();
-  $('#tb-xml').title = 'Guitar Pro, TuxGuitar, MuseScore açar';
+  $('#tb-xml').title = 'MuseScore Studio ve Guitar Pro 8 açar';
   updateXmlButton();
 }
 
