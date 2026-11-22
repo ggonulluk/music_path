@@ -1,4 +1,4 @@
-"""Tab ekrani icin sunucu tarafi: vurus izgarasi ve orijinal ses.
+"""Tab ekrani icin sunucu tarafi: vurus izgarasi, orijinal ses, gitar orta/yanlar.
 
 Tab ekrani (static/tab.html) ana oynaticidan BILEREK ayri. Ana programa
 dokunmadan deneyebilmek icin kendi uclari burada; main.py yalnizca bu
@@ -26,6 +26,8 @@ from typing import Callable
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
+
+from . import panning
 
 SR = 22050
 HOP = 512
@@ -117,5 +119,26 @@ def make_router(scan: Callable[[], dict[str, Path]], stems_root: Path) -> APIRou
         folder.mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps(d), encoding="utf-8")
         return d
+
+    @router.get("/{sid}/split")
+    def split(sid: str):
+        """Gitar kanalini orta/yanlar diye boler; ilk istekte ~10 sn."""
+        _, folder = lookup(sid)
+        if not (folder / "gitar.mp3").exists():
+            raise HTTPException(404, "gitar kanali yok")
+        d = panning.ensure(folder)
+        # v: kanal yeniden ayrilinca tarayici eski parcayi calmasin
+        return {"kind": d["kind"], "width": d["width"], "center": d["center"],
+                "v": "-".join(str(n) for n in d["sig"])}
+
+    @router.get("/{sid}/split/{part}")
+    def split_audio(sid: str, part: str):
+        _, folder = lookup(sid)
+        if part not in panning.PARTS:
+            raise HTTPException(404, "gecersiz parca")
+        path = panning.part_path(folder, part)
+        if not path.exists():
+            raise HTTPException(404, "parca henuz uretilmedi")
+        return FileResponse(path, media_type="audio/mpeg")
 
     return router
