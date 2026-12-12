@@ -49,6 +49,9 @@ a.ghost{text-decoration:none;display:inline-flex;align-items:center}
 .tb-check input{accent-color:var(--accent)}
 .tb-group{display:inline-flex;align-items:center;gap:6px}
 
+.tb-split{margin-top:10px;font-size:12.5px;line-height:1.6;color:var(--dim)}
+.tb-split .warn{color:#d0a15e}
+
 .tb-speed{
   background:var(--panel);border:1px solid var(--line);border-radius:10px;
   padding:10px 14px;margin-top:14px;font-size:13px;color:var(--dim);

@@ -31,6 +31,7 @@ const T = {
   grid: null, down: 0,                          // ayarlar uygulanmis izgara
   perBar: 4, tempoMul: 1, shift: 0,
   au: new Audio(), mode: 'source', mixUrl: null, modeReq: 0,
+  pending: null, split: null,                   // pending: kaynak yuklenirken korunan konum
   pps: 160, names: true,
   train: new Speed.Trainer(), snap: true,
   clock: { t: 0, at: 0, seen: -1 },
@@ -112,6 +113,7 @@ function rebuildGrid() {
 /* audio.currentTime kaba guncellenebiliyor; aradaki kareleri
    performance.now ile dolduruyoruz ki tab titremeden aksin. */
 function now() {
+  if (T.pending) return T.pending.t;
   const ct = T.au.currentTime;
   const c = T.clock;
   const wall = performance.now() / 1000;
@@ -123,10 +125,30 @@ function now() {
 
 /* ------------------------------------------------------------ ses */
 
+/* Gitarin stereo konumuna gore iki parcasi (app/panning.py). Solo/ritim
+   DEMIYORUZ: yalnizca bazi kayitlarda ona denk geliyor. */
+const SPLIT_PART = { orta: 'Gitar: orta', yanlar: 'Gitar: yanlar' };
+const isSplit = (mode) => mode in SPLIT_PART;
+const SPLIT_NOTE = {
+  ok: 'Bu kayıtta gitar stereo\'ya yayılmış, bölünebilir. Hangisinin solo, hangisinin ritim olduğu kayda bağlı; dinleyip seç.',
+  weak: '<span class="warn">Stereo fark az ya da yalnızca bazı bölümlerde var.</span> İki parça birbirine benzeyebilir.',
+  narrow: '<span class="warn">Bu kayıtta gitar tek noktada, bölünemiyor.</span> İki parça solo ve ritmi vermez.',
+  no_center: '<span class="warn">Ortada neredeyse gitar yok.</span> Hemen hepsi yanlarda.',
+  silent: '<span class="warn">Gitar kanalı neredeyse sessiz.</span>',
+};
+
+// #tb-status degil: orada "notalari cikar" dugmesi duruyor olabilir
+function splitNote(html) {
+  const el = $('#tb-split');
+  el.innerHTML = html;
+  el.classList.toggle('hidden', !html);
+}
+
 function srcFor(mode) {
   const id = T.song.id;
   if (mode === 'gitar') return `/audio/${id}/gitar`;
   if (mode === 'nogitar') return T.mixUrl;
+  if (isSplit(mode)) return `/api/tab/${id}/split/${mode}?v=${T.split.v}`;
   return `/api/tab/${id}/source`;
 }
 
@@ -134,6 +156,19 @@ async function setMode(mode) {
   // Miks hazirlanirken (10-20 sn) baska bir secim yapilirsa, bitince
   // o secimi ezmesin: yalnizca son istek uygulanir
   const req = ++T.modeReq;
+  if (isSplit(mode) && !T.split) {
+    splitNote('Gitar orta ve yanlar diye bölünüyor… (10 saniye kadar, işlemci meşgulse daha uzun)');
+    const d = await api(`/api/tab/${T.song.id}/split`)
+      .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (d) T.split = d;
+    if (req !== T.modeReq) return;
+    if (!d) {
+      splitNote('<span class="warn">Gitar kanalı bölünemedi.</span>');
+      $('#tb-mode').value = T.mode;
+      return;
+    }
+  }
+  splitNote(isSplit(mode) ? `<b>${SPLIT_PART[mode]}.</b> ${SPLIT_NOTE[T.split.kind]}` : '');
   if (mode === 'nogitar' && !T.mixUrl) {
     status('Gitarsız miks hazırlanıyor… (10-20 saniye)');
     const g = 'vokal:1,davul:1,bas:1,piyano:1,diger:1,gitar:0';
@@ -146,24 +181,34 @@ async function setMode(mode) {
     status('');                    // miks hazir; sonraki secimde beklemeden acilir
     if (req !== T.modeReq) return;
   }
-  const t = T.au.currentTime, wasPlaying = !T.au.paused;
+  // Onceki gecis bitmeden yenisi gelirse konum ondan alinir: kaynak
+  // degisirken audio.currentTime 0, paused true gorunuyor
+  if (!T.pending) T.pending = { t: T.au.currentTime, play: !T.au.paused };
   T.mode = mode;
   T.au.src = srcFor(mode);
-  T.au.addEventListener('loadedmetadata', () => {
-    T.au.currentTime = Math.min(t, T.au.duration || t);
-    if (wasPlaying) T.au.play();
-  }, { once: true });
 }
+
+function restorePosition() {
+  const p = T.pending;
+  if (!p) return;
+  T.pending = null;
+  T.au.currentTime = Math.min(p.t, T.au.duration || p.t);
+  if (p.play) play();
+}
+
+// Yukleme surerken yeni kaynak secilirse play() sozu reddediliyor; zararsiz
+function play() { T.au.play().catch(() => {}); }
 
 function togglePlay() {
   if (!T.au.src) return;
-  if (T.au.paused) T.au.play(); else T.au.pause();
+  if (T.pending) { T.pending.play = !T.pending.play; return; }
+  if (T.au.paused) play(); else T.au.pause();
 }
 
 function seek(t) {
   const to = Math.max(0, Math.min(t, T.au.duration || t));
   T.train.moved(to);
-  T.au.currentTime = to;
+  if (T.pending) T.pending.t = to; else T.au.currentTime = to;
 }
 
 /* ------------------------------------------------------------ hiz calismasi */
@@ -247,7 +292,7 @@ function toggleTraining() {
   } else if (tr.start()) {
     setRate(tr.rate);
     seek(tr.a);
-    T.au.play();
+    play();
   }
   showSpeed();
 }
@@ -257,12 +302,12 @@ function toggleTraining() {
 function loopTick(ended = false) {
   const au = T.au;
   // readyState 0: kaynak degisiyor, currentTime gecici olarak sifir
-  if (au.readyState < 1 || (!ended && (au.paused || au.seeking))) return;
+  if (T.pending || au.readyState < 1 || (!ended && (au.paused || au.seeking))) return;
   const cmd = T.train.tick(au.currentTime, ended);
   if (!cmd) return;
   au.currentTime = cmd.seek;
   if (cmd.rate) { setRate(cmd.rate); showSpeed(); }
-  if (ended) au.play();
+  if (ended) play();
 }
 
 function wireSpeed() {
@@ -523,7 +568,7 @@ async function loadBeats() {
   T.beatsRaw = d.beats;
   T.downRaw = d.downbeat;
   rebuildGrid();
-  $('#tb-xml').title = 'Guitar Pro, TuxGuitar, MuseScore açar';
+  $('#tb-xml').title = 'MuseScore Studio ve Guitar Pro 8 açar';
   updateXmlButton();
 }
 
@@ -608,6 +653,8 @@ async function openSong(id) {
 
 function wire() {
   $('#tb-play').onclick = togglePlay;
+  T.au.addEventListener('loadedmetadata', restorePosition);
+  T.au.addEventListener('error', () => { T.pending = null; });
   T.au.addEventListener('play', () => { $('#tb-play').textContent = '❚❚'; });
   T.au.addEventListener('pause', () => { $('#tb-play').textContent = '▶'; });
   $('#tb-seek').oninput = (e) => seek(parseFloat(e.target.value));
