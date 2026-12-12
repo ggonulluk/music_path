@@ -76,7 +76,7 @@ def stage_models() -> Path:
     return STAGE / "models"
 
 
-VERSION = (0, 7, 1, 0)    # GitHub release etiketiyle ayni tutulmali
+VERSION = (0, 8, 0, 0)    # GitHub release etiketiyle ayni tutulmali
 
 
 def write_version_file() -> Path:
