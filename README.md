@@ -219,6 +219,50 @@ yapılıyor (blues'un 6. yarım tonu `b5`, Lidyan'ınki `#4`).
 
 ---
 
+## Tab ekranı
+
+Üst çubuktaki **Tab ↗** yeni sekmede ayrı bir sayfa açar. Oynatıcıdan
+açılırsa çalan şarkıyla gelir, yoksa şarkı listesi gösterilir. Ana
+oynatıcıya dokunmaz: kendi sesi ve saati vardır.
+
+Şarkı çalarken gitar tabı akar, üstünde akorlar ve nota adları durur.
+Tel ve perde seçimi ana ekrandaki klavyeyle aynıdır (`fretboard.js`), elin
+en az hareket edeceği yer seçilir. Gitar notaları henüz çıkarılmamışsa
+bu sayfadan başlatılabilir.
+
+| Kontrol | |
+|---|---|
+| Ses | Tam şarkı / sadece gitar / gitarsız |
+| Hız | %50–%100, ses perdesi korunur |
+| Sadeleştir | Zayıf ve hayalet notaları ayıklar, aynı anda en fazla 4 nota bırakır (varsayılan açık) |
+| Ölçü, tempo, baş | 4/4 – 3/4, tempo ×½ / ×2, ölçü başını bir vuruş kaydırma |
+
+Ölçü çizgileri `app\tabs.py`'nin çıkardığı vuruş ızgarasından gelir
+(`stems\<şarkı>\beats.json`). librosa ölçü başını bulmaz; düşük frekans
+vurgusunun en güçlü olduğu faz ölçü başı sayılır. Bu bir tahmin, yanlışsa
+**baş** düğmeleriyle düzeltilir. Ayarlar şarkı başına hatırlanır.
+
+Kısayollar: boşluk oynat/durdur, tab'a tıklama o noktaya gider,
+**A** / **B** döngünün başı ve sonu.
+
+### Hız çalışması
+
+A ve B ile bir döngü kurulur; A ve B en yakın ölçü çizgisine oturur
+(kapatılabilir). **Başlangıç** hızından **Hedef** hıza, her N turda bir
+**Artış** kadar hızlanır. Yarım kalan tur hızı artırmaz, ses kanalı
+değişince hız korunur. Ayarlar şarkı başına saklanır.
+
+### MusicXML indirme
+
+Notalar vuruş ızgarasına (onaltılık) oturtulup ölçülere bölünür, tel/perde
+bilgisi ve akor sembolleriyle birlikte. Guitar Pro, TuxGuitar ve MuseScore
+açar. Dosya ekrandaki ölçü, tempo, baş ve sadeleştirme ayarlarıyla çıkar.
+
+Bilinçli basitleştirmeler: tek ses, sabit ölçü türü, sabit tempo (ızgaranın
+ortanca aralığı). Tempo değişen kayıtlarda Guitar Pro'nun çalması kayar ama
+notalar doğru ölçüde durur. `.gp5` yazılmıyor: onu yazan kütüphane
+(PyGuitarPro) LGPL, ayrıca MusicXML'i daha çok program okuyor.
+
 ## Şarkı kaynakları
 
 `songs\` klasörüne elle kopyalamanın yanında iki yol daha var. İkisi de
@@ -362,6 +406,7 @@ app\
   separator.py    Demucs motoru — tek işçi thread'li kuyruk, ilerleme takibi
   analysis.py     Ton / gam / tempo / akor analizi (librosa)
   transcribe.py   Nota çıkarma — basic-pitch ONNX modeli, ana süreçte
+  tabs.py         Tab ekranı uçları: vuruş ızgarası (beats.json), orijinal ses
   tray.py         Sistem tepsisi ikonu (saf ctypes)
   static\         Arayüz (saf JS + Web Audio API)
     vendor\       signalsmith-stretch (MIT) — bkz. vendor\NOTICE.md
@@ -517,6 +562,8 @@ PyTorch'un işlemci sürümü gerekiyorsa:
 - **Ton / gam / pentatonik / tempo şeridi** — ayırmadan sonra otomatik
 - **Nota transkripsiyonu** — piano roll, tel/perde tahmini, MIDI indirme
 - **Akor rozeti** — duyulan notalardan akor adı, analizle çapraz kontrollü
+- **Tab ekranı** — kayan tab ve akorlar, sadeleştirme, MusicXML indirme
+- **Hız çalışması** — ölçüye oturan A-B döngüsü, turdan tura hızlanma
 
 - **Taşınabilir paket** — `build.py` ile tek klasör + ZIP, Python gerekmez,
   modeller gömülü, internetsiz çalışır
